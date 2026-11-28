@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.quiz_title }} · Cyber Awareness Portal{% endblock %}
+{% block content %}
+<p class="eyebrow">{{ quiz.category.category_name }} · {{ quiz.difficulty }}</p><h1>{{ quiz.quiz_title }}</h1>
+<p>{{ quiz.description or '' }} · {{ quiz.total_questions }} questions · Pass mark {{ '%.0f'|format(quiz.passing_percentage) }}%</p>
+{% if attempt.deadline_at %}<p class="message warning" id="quiz-timer" data-deadline="{{ attempt.deadline_at.isoformat() }}" role="timer" aria-live="polite">Time remaining: --:--</p>{% endif %}
+
+<div class="quiz-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ quiz.questions|length }}" aria-valuenow="0" aria-label="Questions answered">
+  <div class="quiz-progress-fill" id="quiz-progress-fill" style="width: 0%"></div>
+</div>
+<p class="muted" id="quiz-progress-label">0 of {{ quiz.questions|length }} answered</p>
+
+<form method="post" class="stack" id="quiz-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for question in quiz.questions %}
+    <fieldset class="question"><legend>{{ loop.index }}. {{ question.question_text }} <span class="muted">({{ question.marks }} point{{ 's' if question.marks != 1 else '' }})</span></legend>
+      {% for option in question.options %}<label class="choice"><input type="radio" name="question_{{ question.question_id }}" value="{{ option.option_id }}"> {{ option.option_text }}</label>{% endfor %}
+    </fieldset>
+  {% endfor %}
+  <button class="button" type="submit">Submit answers</button>
+</form>
+
+<script>
+(() => {
+  const form = document.querySelector("#quiz-form");
+  const fill = document.querySelector("#quiz-progress-fill");
+  const label = document.querySelector("#quiz-progress-label");
+  const bar = document.querySelector(".quiz-progress");
+  const total = form.querySelectorAll("fieldset.question").length;
+  const updateProgress = () => {
+    const answered = new Set();
+    form.querySelectorAll('input[type="radio"]:checked').forEach(input => answered.add(input.name));
+    const count = answered.size;
+    const pct = total ? Math.round((count / total) * 100) : 0;
+    fill.style.width = `${pct}%`;
+    label.textContent = `${count} of ${total} answered`;
+    bar.setAttribute("aria-valuenow", String(count));
+  };
+  form.addEventListener("change", updateProgress);
+  updateProgress();
+})();
+</script>
+
+{% if attempt.deadline_at %}
+<script>
+(() => {
+  const timer = document.querySelector("#quiz-timer");
+  const form = document.querySelector("#quiz-form");
+  const deadline = Date.parse(`${timer.dataset.deadline}Z`);
+  let submitted = false;
+  const update = () => {
+    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    timer.textContent = `Time remaining: ${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`;
+    if (remaining === 0 && !submitted) {
+      submitted = true;
+      form.requestSubmit();
+    }
+  };
+  update();
+  window.setInterval(update, 1000);
+})();
+</script>
+{% endif %}
+{% endblock %}
